@@ -1482,3 +1482,59 @@ body {
     height: auto;
   }
 }
+
+/* ?perf (src/perf) */
+#perf {
+  position: fixed;
+  z-index: 200;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #e2e8f0;
+  background: #0b131d;
+}
+
+.perf-note {
+  left: 12px;
+  bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+
+.perf-full {
+  inset: 0;
+  overflow: auto;
+  user-select: text;
+}
+
+.perf-card {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.perf-card h1 {
+  font-size: 22px;
+}
+
+.perf-card h2 {
+  margin: 24px 0 8px;
+  font-size: 16px;
+}
+
+.perf-card button {
+  margin-right: 8px;
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.perf-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 2fr) 3fr;
+  gap: 12px;
+  margin-bottom: 2px;
+}
+
+.perf-row span {
+  padding: 3px 8px;
+  overflow-wrap: anywhere;
+}

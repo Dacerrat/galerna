@@ -1,6 +1,7 @@
 import { Vector2 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { L, onLangChange } from './i18n.js';
+import { trouble } from '../perf/trace.js';
 import { hideLoading } from './loadingScreen.js';
 
 interface AdapterInfoLike {
@@ -58,6 +59,7 @@ export function showError(message: string): void {
     overlay.classList.remove('hidden');
   }
   hideLoading();
+  trouble(message);
   // Show what the app looks like instead (muted autoplay is allowed by browsers).
   const video = document.getElementById('fallback-video') as HTMLVideoElement | null;
   void video?.play().catch(() => undefined);

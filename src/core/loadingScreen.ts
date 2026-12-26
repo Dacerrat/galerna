@@ -1,11 +1,13 @@
 import { LoadingManager } from 'three';
 import { arrive, openChart, sail } from '../chart/chart.js';
+import { mark } from '../perf/trace.js';
 import { L } from './i18n.js';
 
 const el = () => document.getElementById('loading');
 
 /** Updates the full-screen loader (static markup in index.html, so it shows before the JS bundle runs). */
 export function setLoading(label: string, fraction?: number): void {
+  mark(label);
   const labelEl = document.getElementById('loading-label');
   const fill = document.getElementById('loading-fill');
   if (labelEl) labelEl.textContent = label;

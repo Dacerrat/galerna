@@ -68,6 +68,7 @@ import { loadRealMap } from './sdf/realMap.js';
 import { scrubPictures } from './vegetation/scrubPictures.js';
 import { blowWind, windAfter } from './vegetation/wind.js';
 import { ProceduralGrass } from './vegetation/ProceduralGrass.js';
+import { PERF } from './perf/trace.js';
 import { PostFX } from './render/PostFX.js';
 import { DynamicResolution, watchScreen } from './render/DynamicResolution.js';
 import { Rain } from './scene/Rain.js';
@@ -85,6 +86,10 @@ async function bootstrap(): Promise<void> {
   if (!container) {
     throw new Error('No se encontró el contenedor #app.');
   }
+
+  // ?perf measures this machine, on the light version and with a scene that is put together one part at a time.
+  const perf = PERF && 'gpu' in navigator ? new (await import('./perf/perf.js')).Perf() : null;
+  await perf?.look();
 
   if (!('gpu' in navigator) || !navigator.gpu) {
     showError(
@@ -140,7 +145,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // Restore the last session (settings now, terrain once the SDF world exists). Never in benchmark mode.
-  const savedScene = isBenchmarkMode ? null : await loadAutosave(startMap);
+  const savedScene = isBenchmarkMode || perf ? null : await loadAutosave(startMap);
   if (savedScene) {
     applySettings(state, savedScene.header.settings);
   }
@@ -157,6 +162,12 @@ async function bootstrap(): Promise<void> {
   const stormParam = Number.parseFloat(urlParams.get('storm') ?? '');
   if (Number.isFinite(stormParam)) {
     applyStorm(state, Math.max(0, Math.min(1, stormParam)));
+  }
+  if (perf) {
+    state.postfx.enabled = state.performance.shadowsEnabled = false;
+    state.water.planarReflections = state.water.fftEnabled = state.water.spray = false;
+    state.vegetation.enabled = false;
+    state.performance.renderScale = 0.6;
   }
   const boltRaw = urlParams.get('bolt');
   const boltCoords = boltRaw ? boltRaw.split(',').map(Number) : null;
@@ -321,6 +332,14 @@ async function bootstrap(): Promise<void> {
     showError(L(`WebGPU could not be started: ${detail}`, `Error al inicializar WebGPU: ${detail}`));
     return;
   }
+  void (renderer.backend as unknown as { device: GPUDevice }).device.lost.then(({ message }) => {
+    showError(
+      L(
+        `The graphics chip stopped answering: the scene may be too much for it. Reload the page to try again. (${message})`,
+        `La gráfica ha dejado de responder: puede que la escena sea demasiado para ella. Recarga la página para probar otra vez. (${message})`,
+      ),
+    );
+  });
   allowPieces(renderer);
   const aside = new BuildAside(renderer);
   container.appendChild(renderer.domElement);
@@ -368,6 +387,12 @@ async function bootstrap(): Promise<void> {
     proceduralGrass.group,
     horizonWater.mesh,
   );
+
+  // Out of the scene altogether: whether each is `visible` is up to itself.
+  const apart = perf
+    ? [skyDome.mesh, karstTerrain.group, surroundings.group, intertidalSkerries.group, cliffRocks.group, beachStones.group, proceduralGrass.group, horizonWater.mesh]
+    : [];
+  scene.remove(...apart);
 
   const rain = new Rain(karstWorld);
   const postFX = new PostFX(renderer, scene, camera, airVolume, rain);
@@ -886,7 +911,7 @@ async function bootstrap(): Promise<void> {
       interaction.rayPickDirty = true;
     },
   });
-  if (!isBenchmarkMode) {
+  if (!isBenchmarkMode && !perf) {
     persistence.start();
   }
 
@@ -980,7 +1005,8 @@ async function bootstrap(): Promise<void> {
   let airSeen = 0;
 
   renderer.setAnimationLoop((now: number) => {
-    if (openingMap) return;
+    if (openingMap || perf?.busy) return;
+    perf?.frameBegins();
     const dtMs = Math.max(0.5, now - lastFrameTime);
     const dtSec = Math.min(dtMs * 0.001, 0.05);
     lastFrameTime = now;
@@ -1074,6 +1100,7 @@ async function bootstrap(): Promise<void> {
       if (renderedFrames === 4) document.body.dataset.renderReady = 'true';
     }
     hud.updateTiming(now, smoothedMs);
+    perf?.frameEnds();
   });
   if (isBenchmarkMode) return;
 
@@ -1081,6 +1108,76 @@ async function bootstrap(): Promise<void> {
   hideLoading();
   screen.stop();
   onShow = true;
+  if (perf) {
+    hideOverlaysForBenchmark();
+    controls.gui.hide();
+    perf.time(L('Clouds and sky', 'Nubes y cielo'), skyShader, 'updateClouds');
+    perf.time(L('Sky light', 'Luz del cielo'), skyIBL, 'updateIfDue');
+    perf.time(L('Sea', 'Mar'), horizonWater, 'update');
+    perf.time(L('Ground', 'Suelo'), karstTerrain, 'update');
+    perf.time(L('Plants', 'Plantas'), proceduralGrass, 'updateCameraAndSettings');
+    perf.time(L('Stones', 'Piedras'), beachStones, 'update');
+    perf.time(L('Light baked in the background', 'Luz horneada de fondo'), skyVisBaker, 'update');
+    perf.time(L('Spray', 'Espuma en el aire'), seaSpray, 'update');
+    perf.time(L('Air and fog', 'Aire y niebla'), airVolume, 'update');
+    perf.time(L('Drawing orders', 'Órdenes de dibujo'), postFX, 'render');
+    const things = (name: string, ...objects: Mesh['parent'][]): { name: string; on: () => void; off: () => void } => ({
+      name,
+      on: () => void scene.add(...objects.filter((o) => o !== null)),
+      off: () => void scene.remove(...objects.filter((o) => o !== null)),
+    });
+    const option = (name: string, set: (on: boolean) => void): { name: string; on: () => void; off: () => void } => ({ name, on: () => set(true), off: () => set(false) });
+    const redrawShadows = renderer.shadowMap;
+    let moving = 0;
+    await perf.measureAll([
+      things(L('Sky', 'Cielo'), skyDome.mesh),
+      things(L('Ground', 'Suelo'), karstTerrain.group),
+      things(L('Land around', 'Tierra de alrededor'), surroundings.group),
+      things(L('Sea', 'Mar'), horizonWater.mesh),
+      option(L('Waves (FFT)', 'Oleaje (FFT)'), (on) => (state.water.fftEnabled = on)),
+      things(L('Rocks and stones', 'Rocas y piedras'), intertidalSkerries.group, cliffRocks.group, beachStones.group),
+      {
+        name: L('Plants', 'Plantas'),
+        on: () => {
+          scene.add(proceduralGrass.group);
+          state.vegetation.enabled = true;
+          sync.rebuildAllGrass();
+          for (let i = 0; i < 12; i++) sortByDistance(0);
+        },
+        off: () => {
+          state.vegetation.enabled = false;
+          sync.rebuildAllGrass();
+          scene.remove(proceduralGrass.group);
+        },
+      },
+      option(L('Sun shadows, camera still', 'Sombras del sol, cámara quieta'), (on) => {
+        state.performance.shadowsEnabled = on;
+        syncPerformance();
+      }),
+      {
+        ...option(L('Sun shadows, camera moving', 'Sombras del sol, cámara en movimiento'), (on) => {
+          window.clearInterval(moving);
+          if (on && redrawShadows.enabled) moving = window.setInterval(() => sunLighting.markShadowsStaggeredDirty(), 4);
+        }),
+        passing: true,
+      },
+      option(L('Reflections in the sea', 'Reflejos en el mar'), (on) => (state.water.planarReflections = on)),
+      option(L('Spray', 'Espuma en el aire'), (on) => (state.water.spray = on)),
+      option(L('Picture effects and smoothing', 'Efectos de imagen y suavizado'), (on) => (state.postfx.enabled = on)),
+      {
+        ...option(L('Full version: contact shadows and glow', 'Versión completa: sombras de contacto y brillo'), (on) => (state.postfx.ao = state.postfx.bloom = on)),
+        passing: true,
+      },
+      {
+        ...option(L('With a quarter of the pixels', 'Con la cuarta parte de los píxeles'), (on) => {
+          state.performance.renderScale = on ? 0.3 : 0.6;
+          applyPixelRatio();
+        }),
+        passing: true,
+      },
+    ]);
+    return;
+  }
   sound.prepare();
   if (savedScene) {
     showToast(L('Your last scene has been restored.', 'Se ha restaurado tu última escena.'), {

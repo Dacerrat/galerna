@@ -1,3 +1,5 @@
+import { PERF } from '../perf/trace.js';
+
 /**
  * What kind of machine this is. Phones and tablets have fingers instead of a mouse, and a graphics chip that is ten
  * times smaller: they get the light version of everything that costs, chosen once, before anything is made.
@@ -33,7 +35,7 @@ export function setQuality(quality: Quality): void {
 function light(): boolean {
   if (!page) return false;
   // ?quality=light|full, for trying either on any machine.
-  const asked = new URLSearchParams(page.location.search).get('quality') ?? getQuality();
+  const asked = new URLSearchParams(page.location.search).get('quality') ?? (PERF ? 'light' : getQuality());
   return asked === 'light' || (asked !== 'full' && isHandheld);
 }
 
