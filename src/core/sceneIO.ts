@@ -9,6 +9,7 @@ import {
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { KarstModifier, KarstSkerryFootprint, KarstSDFWorld } from '../sdf/KarstSDF.js';
+import { L } from './i18n.js';
 import type { MapId } from './maps.js';
 import type { Spring, Stream } from '../sculpt/streams.js';
 import { RIVERS } from './features.js';
@@ -185,21 +186,21 @@ export async function deserializeScene(blob: Blob): Promise<LoadedScene> {
   try {
     buf = await gunzip(blob);
   } catch {
-    throw new Error('El archivo no es una escena de Galerna válida.');
+    throw new Error(L('That file is not a Galerna scene.', 'El archivo no es una escena de Galerna válida.'));
   }
   const bytes = new Uint8Array(buf);
   if (bytes.length < 8 || new TextDecoder().decode(bytes.subarray(0, 4)) !== MAGIC) {
-    throw new Error('El archivo no es una escena de Galerna válida.');
+    throw new Error(L('That file is not a Galerna scene.', 'El archivo no es una escena de Galerna válida.'));
   }
   const jsonLen = new DataView(buf).getUint32(4, true);
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jsonLen))) as SceneHeader;
   if (header.version > FILE_VERSION) {
-    throw new Error('La escena se guardó con una versión más nueva de Galerna.');
+    throw new Error(L('The scene was saved with a newer version of Galerna.', 'La escena se guardó con una versión más nueva de Galerna.'));
   }
   const offset = 8 + Math.ceil(jsonLen / 4) * 4;
   const expected = offset + (header.hmapLength + header.deltaLength) * 4;
   if (buf.byteLength !== expected) {
-    throw new Error('La escena está incompleta o dañada.');
+    throw new Error(L('The scene is incomplete or damaged.', 'La escena está incompleta o dañada.'));
   }
   const hmap = new Float32Array(buf, offset, header.hmapLength);
   const deltaSDF = new Float32Array(buf, offset + header.hmapLength * 4, header.deltaLength);
@@ -289,10 +290,10 @@ export async function exportTerrainGLB(chunks: Mesh[]): Promise<Blob> {
     g.applyMatrix4(mesh.matrixWorld);
     parts.push(g);
   }
-  if (parts.length === 0) throw new Error('No hay terreno que exportar.');
+  if (parts.length === 0) throw new Error(L('There is no ground to export.', 'No hay terreno que exportar.'));
   const allIndexed = parts.every((g) => g.index);
   const merged = mergeGeometries(allIndexed ? parts : parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-  if (!merged) throw new Error('No se pudo combinar la malla del terreno.');
+  if (!merged) throw new Error(L('The ground could not be joined into one mesh.', 'No se pudo combinar la malla del terreno.'));
   for (const g of parts) g.dispose();
 
   const out = new Mesh(

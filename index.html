@@ -136,11 +136,11 @@
 
     <div id="error-overlay" class="hidden" role="alert">
       <div class="error-card">
-        <h1>WebGPU no disponible</h1>
+        <h1 id="error-title">WebGPU unavailable</h1>
         <p id="error-message">
-          Tu navegador o dispositivo no soporta WebGPU en este momento. Prueba con Chrome, Edge o Firefox actualizados con aceleración por hardware activada.
+          Your browser or device does not support WebGPU right now. Try an up-to-date Chrome, Edge or Firefox with hardware acceleration on.
         </p>
-        <p class="error-sub">Mientras tanto, así se ve Galerna esculpiendo la costa:</p>
+        <p id="error-sub" class="error-sub">Meanwhile, this is what sculpting the coast in Galerna looks like:</p>
         <video
           id="fallback-video"
           src="media/demo.mp4"
@@ -152,7 +152,7 @@
           preload="none"
         ></video>
         <p class="error-links">
-          <a href="https://github.com/Dacerrat/galerna" target="_blank" rel="noopener">Ver el proyecto en GitHub</a>
+          <a id="error-link" href="https://github.com/Dacerrat/galerna" target="_blank" rel="noopener">See the project on GitHub</a>
         </p>
       </div>
     </div>

@@ -173,7 +173,10 @@ async function bootstrap(): Promise<void> {
   const adapter = await asked.catch(() => null);
   if (!adapter) {
     showError(
-      'No se pudo obtener un adaptador WebGPU de hardware. Comprueba los drivers gráficos o la aceleración por hardware del navegador.',
+      L(
+        'The browser found no graphics chip for WebGPU. Check the graphics drivers, or hardware acceleration in the browser.',
+        'No se pudo obtener un adaptador WebGPU de hardware. Comprueba los drivers gráficos o la aceleración por hardware del navegador.',
+      ),
     );
     return;
   }
@@ -315,7 +318,7 @@ async function bootstrap(): Promise<void> {
     await chip;
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    showError(`Error al inicializar WebGPURenderer: ${detail}`);
+    showError(L(`WebGPU could not be started: ${detail}`, `Error al inicializar WebGPU: ${detail}`));
     return;
   }
   allowPieces(renderer);
@@ -1091,5 +1094,5 @@ async function bootstrap(): Promise<void> {
 
 bootstrap().catch((err) => {
   const detail = err instanceof Error ? err.message : String(err);
-  showError(`Error inesperado al arrancar: ${detail}`);
+  showError(L(`Something went wrong while starting: ${detail}`, `Error inesperado al arrancar: ${detail}`));
 });

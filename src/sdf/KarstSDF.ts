@@ -60,6 +60,7 @@ import {
 } from './karstModifiers.js';
 
 import { bedCoords, bedRelief } from './rockBeds.js';
+import { L } from '../core/i18n.js';
 import type { MapId } from '../core/maps.js';
 import { Paint } from '../sculpt/paint.js';
 import type { Spring, Stream } from '../sculpt/streams.js';
@@ -805,7 +806,7 @@ export class KarstSDFWorld {
 
   public importSnapshot(snap: KarstWorldSnapshot): void {
     if (snap.hmap.length !== this.hmap.length || snap.deltaSDF.length !== this.deltaSDF.length) {
-      throw new Error('La escena tiene un tamaño de mundo distinto.');
+      throw new Error(L('The scene belongs to a world of another size.', 'La escena tiene un tamaño de mundo distinto.'));
     }
     this.revision++;
     this.hmap.set(snap.hmap);

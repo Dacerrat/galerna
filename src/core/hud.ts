@@ -46,6 +46,14 @@ export function showError(message: string): void {
   if (msgEl) {
     msgEl.textContent = message;
   }
+  for (const [id, text] of [
+    ['error-title', L('WebGPU unavailable', 'WebGPU no disponible')],
+    ['error-sub', L('Meanwhile, this is what sculpting the coast in Galerna looks like:', 'Mientras tanto, así se ve Galerna esculpiendo la costa:')],
+    ['error-link', L('See the project on GitHub', 'Ver el proyecto en GitHub')],
+  ]) {
+    const e = document.getElementById(id);
+    if (e) e.textContent = text;
+  }
   if (overlay) {
     overlay.classList.remove('hidden');
   }
