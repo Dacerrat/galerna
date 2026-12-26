@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closeEdge, sweepOldTemp } from './edge-temp.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,6 +34,7 @@ if (!edgePath) {
 }
 
 const debugPort = 9333 + Math.floor(Math.random() * 500);
+await sweepOldTemp();
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'galerna-bench-'));
 // Extra query string (e.g. "hora=19.5") from the BENCH_QUERY env var.
 const extraQuery = process.env.BENCH_QUERY ? `&${process.env.BENCH_QUERY}` : "";
@@ -339,18 +341,7 @@ async function main() {
       console.log('Browser messages:\n' + [...head, ...(tail.length ? ['---'] : []), ...tail].join('\n'));
     }
   } finally {
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      // ignore
-    }
-    setTimeout(() => {
-      try {
-        fs.rmSync(profileDir, { recursive: true, force: true });
-      } catch {
-        // ignore Windows temp file lock
-      }
-    }, 300);
+    await closeEdge(child, profileDir);
   }
 }
 

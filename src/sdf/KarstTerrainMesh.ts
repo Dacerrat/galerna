@@ -93,6 +93,7 @@ import { MeshFarm } from './MeshFarm.js';
 import type { RealMap } from './realMap.js';
 import { buildRingTile, type RingTile } from './ringTile.js';
 
+import { castThrough } from '../lighting/castThrough.js';
 import { skyVisibilityVertex, uBounceLight } from '../lighting/skyVisibility.js';
 import { StillGroup } from '../core/StillGroup.js';
 export interface KarstBuildStats {
@@ -401,6 +402,8 @@ export class KarstTerrainMesh {
     const vKarstCurv = varying(attribute('aCurvature', 'float'), 'vKarstCurv');
     const smoothNormal = normalize(vKarstNormal);
     let baseNormal: Node<'vec3'> = smoothNormal;
+    // The way pictures are laid on the rock.
+    let laidOn: Node<'vec3'> | null = null;
     if (layered) {
       // Shade cliffs by the plane of each facet: broken rock has edges, not curves.
       const facet = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
@@ -408,14 +411,16 @@ export class KarstTerrainMesh {
       // Up close the triangles themselves would show.
       const edges = smoothstep(6.0, 45.0, length(cameraPosition.sub(wPos))).mul(0.4).add(0.4);
       baseNormal = normalize(mix(smoothNormal, outward, smoothstep(0.92, 0.72, smoothNormal.y).mul(edges)));
+      // A short steep step is lost in the smooth normal: laid from above, the picture would be drawn out down its side.
+      laidOn = normalize(mix(baseNormal, outward, smoothstep(0.96, 0.8, dot(outward, baseNormal))));
     }
     const sdfAO = vKarstAO;
     const curvature = vKarstCurv;
 
     // Softer triplanar exponent (3.0) prevents sharp triplanar axis-switching seams on 45° rock ridges!
-    const absN = abs(baseNormal);
+    const absN = abs(laidOn ?? baseNormal);
     const powN = pow(absN, vec3(3.0, 3.0, 3.0));
-    const triWeights = powN.div(max(powN.x.add(powN.y).add(powN.z), 0.0001));
+    let triWeights: Node<'vec3'> = powN.div(max(powN.x.add(powN.y).add(powN.z), 0.0001));
 
     const toCam = cameraPosition.sub(wPos);
     // On phones every detail fades out nearer.
@@ -440,6 +445,13 @@ export class KarstTerrainMesh {
     const hX = picture(textures.cliffPale.diffHeight, uvXBase).w;
     const hY = picture(textures.cliffPale.diffHeight, uvY).w;
     const hZ = picture(textures.cliffPale.diffHeight, uvZBase).w;
+    if (layered) {
+      // On a slope two of the pictures are drawn out the same way, and half of each makes streaks. Only one is shown at each
+      // point: that whose stone stands out most, so that they meet along its cracks.
+      const over = triWeights.add(vec3(hX, hY, hZ).mul(0.5)).toVar();
+      const kept = max(over.sub(max(max(over.x, over.y), over.z).sub(0.14)), vec3(0.0)).mul(smoothstep(0.02, 0.12, triWeights));
+      triWeights = kept.div(max(kept.x.add(kept.y).add(kept.z), 0.0001)).toVar();
+    }
     const rockHeight = hX.mul(triWeights.x).add(hY.mul(triWeights.y)).add(hZ.mul(triWeights.z));
 
     // Zero-extra-texture-fetch Parallax Offset Mapping for near rock walls (< 45 m):
@@ -581,7 +593,9 @@ export class KarstTerrainMesh {
         cRot,
         sRot,
       );
-      cliffNor = cliffNor.add(cliffNorMicro.mul(layered ? microFade.mul(0.45) : microFade));
+      // The cracks of the scan run mostly one way. On walls the beds hide it; on slopes, so small, they would look like fur.
+      const onWalls = smoothstep(0.62, 0.38, baseNormal.y);
+      cliffNor = cliffNor.add(cliffNorMicro.mul(layered ? microFade.mul(0.45).mul(onWalls) : microFade));
 
       // Derive crisp dry limestone mineral grain & hairline fissures directly from cliffNorMicro (0 extra texture fetches!)
       const grainFade = smoothstep(96.0, 20.0, camDist);
@@ -590,10 +604,17 @@ export class KarstTerrainMesh {
         .add(cliffNorMicro.y.mul(0.75))
         .add(cliffNorMicro.z.mul(0.55));
       nearRockGrainContrast = clamp(
-        float(1.0).add(microGrain.mul(0.24).mul(grainFade)),
+        float(1.0).add(microGrain.mul(0.24).mul(layered ? grainFade.mul(onWalls) : grainFade)),
         0.84,
         1.16,
       );
+    }
+
+    if (layered) {
+      // On a slope that the sun only grazes every crack that runs down it would be a black stroke.
+      const sunward = dot(baseNormal, uSunDir);
+      const grazed = smoothstep(0.62, 0.3, sunward).mul(smoothstep(-0.25, 0.0, sunward));
+      cliffNor = cliffNor.mul(grazed.mul(smoothstep(0.35, 0.6, baseNormal.y)).mul(-0.65).add(1.0));
     }
 
     const sandUV = wPos.xz.mul(layered ? 1 / SAND_SIZE : 0.085);
@@ -819,6 +840,7 @@ export class KarstTerrainMesh {
       const stands = smoothstep(20.0, 160.0, camDist).mul(1.4).add(0.3).mul(wGrass);
       material.receivedShadowPositionNode = positionWorld.add(uSunDir.mul(stands));
     }
+    castThrough(material);
 
     // Physical Lagarde Specular Occlusion + clearcoat water film on nearMaterial:
     // - Attenuates IBL/Fresnel sky glare inside crevices, overhangs & shadowed cliff faces (eliminates milky wash!)

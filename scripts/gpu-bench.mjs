@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closeEdge, sweepOldTemp } from './edge-temp.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const port = process.argv[2] || '5173';
@@ -16,6 +17,7 @@ const [width, height] = (process.argv[4] || '2560x1440').split('x').map(Number);
 const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)
   .map((p) => path.join(p, 'Microsoft/Edge/Application/msedge.exe')).find((p) => fs.existsSync(p));
 const dbg = 9900 + Math.floor(Math.random() * 90);
+await sweepOldTemp();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'galerna-gpubench-'));
 const child = spawn(edge, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`,
   '--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--ignore-gpu-blocklist', '--force-high-performance-gpu',
@@ -23,8 +25,7 @@ const child = spawn(edge, ['--headless=new', `--remote-debugging-port=${dbg}`, `
   '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess',
   ...(process.env.BENCH_VSYNC ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync']), `--window-size=${width},${height}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 // Never hang: the whole run is capped (BENCH_TIMEOUT seconds, default 60 per view).
-const killAll = () => { child.kill(); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } };
-setTimeout(() => { console.log('TIMEOUT'); killAll(); process.exit(1); }, 1000 * Number(process.env.BENCH_TIMEOUT || 60 * views.length));
+setTimeout(async () => { console.log('TIMEOUT'); await closeEdge(child, profile); process.exit(1); }, 1000 * Number(process.env.BENCH_TIMEOUT || 60 * views.length));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** CPU seconds used so far by each browser process type (renderer, GPU...). */
@@ -138,6 +139,6 @@ try {
   if (errors.length) console.log('\nErrores de página:', [...new Set(errors)].slice(0, 5));
   ws.close();
 } finally {
-  child.kill();
-  setTimeout(() => { killAll(); process.exit(); }, 800);
+  await closeEdge(child, profile);
 }
+process.exit(); // the time cap is still pending

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closeEdge, sweepOldTemp } from './edge-temp.mjs';
 
 const projectDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const port = Number(process.argv[2] || 5173);
@@ -22,6 +23,7 @@ if (!edgePath) throw new Error('Microsoft Edge not found on this machine.');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const debugPort = 9333 + Math.floor(Math.random() * 500);
+await sweepOldTemp();
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'galerna-demo-'));
 const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'galerna-frames-'));
 
@@ -90,9 +92,9 @@ class CDP {
   }
 }
 
-const watchdog = setTimeout(() => {
+const watchdog = setTimeout(async () => {
   console.error('Timed out recording the demo.');
-  child.kill();
+  await closeEdge(child, profileDir, framesDir);
   process.exit(2);
 }, 180000);
 
@@ -230,7 +232,7 @@ async function main() {
   await captureLoop;
   await sleep(150);
   ws.close();
-  child.kill();
+  await closeEdge(child, profileDir);
   clearTimeout(watchdog);
 
   if (frames.length < 10) throw new Error(`Only ${frames.length} frames captured.`);
@@ -265,7 +267,7 @@ main()
     console.error(err);
     process.exitCode = 1;
   })
-  .finally(() => {
+  .finally(async () => {
     clearTimeout(watchdog);
-    child.kill();
+    await closeEdge(child, profileDir, framesDir);
   });

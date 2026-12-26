@@ -110,8 +110,11 @@ function strataDetail(o: {
   // In-plane direction across the layers, and how much of a step a metre of wall shows.
   const n0 = vec3(BED_NORMAL[0], BED_NORMAL[1], BED_NORMAL[2]);
   const across = n0.sub(normal.mul(dot(n0, normal)));
-  const px = pixelSize(camDist).mul(max(dot(across, across).sqrt(), 0.2));
-  const seen = smoothstep(width * 0.55, width * 0.2, px);
+  const cut = dot(across, across).sqrt().toVar();
+  const px = pixelSize(camDist).mul(max(cut, 0.2));
+  // A face that lies along the beds is the top of a single layer: there are no edges on it, and what would be a line
+  // elsewhere would spread over metres.
+  const seen = smoothstep(width * 0.55, width * 0.2, px).mul(smoothstep(0.45, 0.8, cut));
 
   // Joints along the layer, at a different height in each.
   const run = hash11(id.add(seed + 17.9)).mul(5.0).add(2.5).mul(width);
